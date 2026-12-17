@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Interviewer</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.25.6/babel.min.js"></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#f4f5f1;--ink:#1c2420;--mut:#65726b;--line:#d8ddd7;--acc:#1f6f5c;--fg:#fff;--me:#e1eee8;--card:#fff;--dark:#16201c}
+@media(prefers-color-scheme:dark){:root{--bg:#121816;--ink:#e8eeea;--mut:#8d9b94;--line:#2b3631;--acc:#5fbfa8;--fg:#0f1f1a;--me:#1d2d26;--card:#19211e;--dark:#0c110f}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 Georgia,serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px}
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:1.35rem;margin:0}h2,h3{margin:.6em 0 .3em}.sub{color:var(--mut);margin:0}
+.chip{font:600 .8rem system-ui,sans-serif;padding:4px 11px;border-radius:99px;border:1px solid var(--line);color:var(--mut);background:var(--card);cursor:default}
+.chip.sel{border-color:var(--acc);color:var(--acc);cursor:pointer}.chip.btn{cursor:pointer}.chip.on{background:var(--acc);color:var(--fg);border-color:var(--acc)}
+button{font:inherit;font-size:.95rem;padding:9px 14px;border:1px solid var(--acc);background:var(--acc);color:var(--fg);border-radius:8px;cursor:pointer}
+button.ghost{background:none;color:var(--acc)}button.ghost.on{background:var(--acc);color:var(--fg)}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:680px}
+.grid{display:grid;gap:8px}.levels{grid-template-columns:repeat(3,1fr)}
+@media(max-width:600px){.levels{grid-template-columns:1fr}}
+.lv{border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;background:var(--bg)}.lv.on{border-color:var(--acc);outline:2px solid var(--acc)}
+.lv small{display:block;color:var(--mut)}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.opt{display:flex;gap:8px;align-items:center;margin:6px 0;color:var(--mut)}
+textarea{width:100%;padding:10px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical}
+textarea.code{font:14px/1.45 ui-monospace,Consolas,monospace;min-height:110px}
+.room{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:16px;align-items:start}
+@media(max-width:820px){.room{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}}
+.tiles{display:grid;gap:12px}
+.tile{position:relative;aspect-ratio:4/3;background:var(--dark);border-radius:12px;overflow:hidden;border:2px solid transparent}
+.tile.live{border-color:var(--acc)}
+.tile video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.tag{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.62);color:#fff;font:.78rem system-ui,sans-serif;padding:3px 9px;border-radius:99px}
+.meter{position:absolute;right:8px;bottom:13px;width:46px;height:5px;background:rgba(255,255,255,.25);border-radius:3px;overflow:hidden}.meter i{display:block;height:100%;background:#6ee7b7}
+.novid{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0a8;font:.9rem system-ui,sans-serif;text-align:center;padding:10px}
+svg.av{width:100%;height:100%;display:block}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+.mouth{transform-box:fill-box;transform-origin:center;animation:talk .26s infinite alternate ease-in-out}
+.head{transform-box:fill-box;transform-origin:50% 100%;animation:bob 4s infinite ease-in-out}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes talk{from{transform:scaleY(.35)}to{transform:scaleY(1.35)}}
+@keyframes bob{0%,100%{transform:rotate(0)}50%{transform:rotate(.8deg)}}
+@media(prefers-reduced-motion:reduce){.eye,.mouth,.head{animation:none}}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.prog{height:6px;background:var(--line);border-radius:4px;flex:1;min-width:80px;overflow:hidden}.prog i{display:block;height:100%;background:var(--acc);transition:width .4s}
+.chat{background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:min(78vh,660px)}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.m{padding:10px 14px;border-radius:10px;max-width:90%;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line)}
+.m.me{align-self:flex-end;background:var(--me)}.m.note{align-self:center;color:var(--mut);font-size:.85rem;background:none;border:none}
+.compose{border-top:1px solid var(--line);padding:10px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.report{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:760px}
+.skill{display:grid;grid-template-columns:150px 1fr 34px;gap:8px;align-items:center;margin:5px 0;font-size:.9rem}
+.skill .b{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.skill .b i{display:block;height:100%;background:var(--acc)}
+.hist{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer;font-size:.92rem}
+.big{background:var(--acc);color:var(--fg);padding:8px 12px;border-radius:8px;font-size:.9rem;margin:0 14px 10px}
+</style>
+</head>
+<body><div class="wrap" id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef}=React;
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const API=location.port==="8000"?"":"http://localhost:8000";
+const LV={1:"Beginner",2:"Intermediate",3:"Advanced"};
+const LVD={1:"Basics and simple concepts",2:"Everyday engineering skills",3:"Internals, concurrency, trade-offs"};
+const TOPICS=["basics","data-structures","oop","functions","internals","async","testing","web","error-handling","best-practices","advanced"];
+let TOKEN=null;
+async function api(path,body,ms=60000){
+  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);
+  try{
+    const r=await fetch(API+path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+TOKEN},body:body===undefined?undefined:JSON.stringify(body),signal:ctl.signal});
+    if(!r.ok){let d;try{d=(await r.json()).detail}catch(e){}throw new Error(d||r.statusText)}
+    return await r.json();
+  }catch(e){if(e.name==="AbortError")throw new Error("The AI is taking too long (busy).");throw e}
+  finally{clearTimeout(tm)}
+}
+const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+
+function Avatar({speaking}){
+  return(
+  <svg className="av" viewBox="0 0 240 180" role="img" aria-label="AI interviewer Alex">
+    <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2d4d45"/><stop offset="1" stopColor="#1b2b38"/></linearGradient></defs>
+    <rect width="240" height="180" fill="url(#bg)"/>
+    <path d="M36 180c4-36 38-50 84-50s80 14 84 50z" fill="#35536e"/>
+    <path d="M104 131l16 24 16-24z" fill="#f4f4f0"/>
+    <rect x="107" y="104" width="26" height="30" rx="10" fill="#e0ad8c"/>
+    <g className="head">
+      <ellipse cx="84" cy="82" rx="5" ry="9" fill="#e0ad8c"/><ellipse cx="156" cy="82" rx="5" ry="9" fill="#e0ad8c"/>
+      <ellipse cx="120" cy="78" rx="35" ry="41" fill="#f0c4a2"/>
+      <path d="M85 72c-3-33 19-47 36-46 23 1 40 15 34 46-5-15-14-24-35-24s-30 9-35 24z" fill="#2f2420"/>
+      <path d="M98 69q8-5 16 0M126 69q8-5 16 0" stroke="#2f2420" strokeWidth="2.4" fill="none" strokeLinecap="round"/>
+      <ellipse className="eye" cx="106" cy="80" rx="3.6" ry="4.4" fill="#2b1d17"/><ellipse className="eye" cx="134" cy="80" rx="3.6" ry="4.4" fill="#2b1d17"/>
+      <path d="M120 84q-4 9 0 11" stroke="#d29c7c" strokeWidth="2" fill="none" strokeLinecap="round"/>
+      {speaking?<ellipse className="mouth" cx="120" cy="104" rx="8" ry="4.5" fill="#8f3a3a"/>
+        :<path d="M110 102q10 8 20 0" stroke="#8f3a3a" strokeWidth="2.6" fill="none" strokeLinecap="round"/>}
+    </g>
+  </svg>);
+}
+
+function Login(){
+  return(<div className="panel"><p className="sub" style={{marginBottom:12}}>Sign in to start your interview.</p>
+    <div className="row" style={{marginTop:0}}>
+      <button onClick={()=>sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.href}})}>Continue with Google</button>
+      <button className="ghost" onClick={()=>sb.auth.signInWithOAuth({provider:"github",options:{redirectTo:location.href}})}>Continue with GitHub</button></div></div>);
+}
+
+function Setup({onStart,onReport}){
+  const [level,setLevel]=useState(2),[topics,setTopics]=useState([]),[num,setNum]=useState(5),[profile,setProfile]=useState("");
+  const [cam,setCam]=useState(true),[voice,setVoice]=useState(true),[past,setPast]=useState([]);
+  useEffect(()=>{api("/interview/history").then(setPast).catch(()=>{})},[]);
+  const tog=t=>setTopics(x=>x.includes(t)?x.filter(y=>y!==t):[...x,t]);
+  const open=async id=>{try{onReport(await api("/interview/report/"+id))}catch(e){alert(e.message)}};
+  return(<div className="panel">
+    <h2 style={{marginTop:0}}>Set up your interview</h2>
+    <strong>Level</strong>
+    <div className="grid levels" style={{margin:"8px 0 14px"}}>{[1,2,3].map(n=>
+      <div key={n} className={"lv"+(level===n?" on":"")} onClick={()=>setLevel(n)} role="button" tabIndex={0} onKeyDown={e=>e.key==="Enter"&&setLevel(n)}>{LV[n]}<small>{LVD[n]}</small></div>)}</div>
+    <strong>Topics</strong> <span className="sub">(none selected = all)</span>
+    <div className="chips">{TOPICS.map(t=><span key={t} className={"chip btn"+(topics.includes(t)?" on":"")} onClick={()=>tog(t)}>{t}</span>)}</div>
+    <strong>Number of questions</strong>
+    <div className="chips">{[3,5,8].map(n=><span key={n} className={"chip btn"+(num===n?" on":"")} onClick={()=>setNum(n)}>{n}</span>)}</div>
+    <strong>Your background</strong> <span className="sub">(optional: skills, projects, resume text)</span>
+    <textarea rows="3" value={profile} onChange={e=>setProfile(e.target.value)} placeholder="e.g. 2 years building FastAPI services, some Django, learning async…"/>
+    <div className="opt"><input type="checkbox" id="c1" checked={cam} onChange={e=>setCam(e.target.checked)}/><label htmlFor="c1">Use my camera and microphone (video never leaves your browser)</label></div>
+    <div className="opt"><input type="checkbox" id="c2" checked={voice} onChange={e=>setVoice(e.target.checked)}/><label htmlFor="c2">Let the interviewer speak out loud</label></div>
+    <button onClick={()=>onStart({level,topics,num,profile,cam,voice})} style={{marginTop:8}}>Start interview</button>
+    {past.length>0&&<div style={{marginTop:22}}><strong>Past interviews</strong>
+      {past.map(p=><div key={p.id} className="hist" onClick={()=>p.score!=null&&open(p.id)}>
+        <span>{new Date(p.created_at).toLocaleString()} · {LV[p.difficulty]}</span><span>{p.score!=null?p.score+"/10":p.status}</span></div>)}</div>}
+  </div>);
+}
+
+function Room({cfg,onFinish}){
+  const [msgs,setMsgs]=useState([]),[input,setInput]=useState(""),[code,setCode]=useState(""),[tab,setTab]=useState("text");
+  const [busy,setBusy]=useState(false),[speaking,setSpeaking]=useState(false),[listening,setListening]=useState(false);
+  const [finishing,setFinishing]=useState(false),[prog,setProg]=useState({asked:0,max:cfg.num,level:cfg.level}),[secs,setSecs]=useState(0),[done,setDone]=useState(false);
+  const [voice,setVoice]=useState(cfg.voice),[camOn,setCamOn]=useState(false),[micOn,setMicOn]=useState(false),[auto,setAuto]=useState(true),[lvl,setLvl]=useState(0);
+  const sid=useRef(null),stream=useRef(null),vid=useRef(null),rec=useRef(null),fin=useRef(""),sil=useRef(null),end=useRef(null),sendRef=useRef(),voiceRef=useRef(cfg.voice),listRef=useRef(false);
+  voiceRef.current=voice;
+  const push=(who,text,tag)=>{setMsgs(m=>[...m,{who,text,tag}]);if(who==="ai")speak(text)};
+  useEffect(()=>{end.current&&end.current.scrollIntoView({block:"end"})},[msgs]);
+
+  function speak(text){
+    if(!voiceRef.current||!window.speechSynthesis)return; stopListen(); speechSynthesis.cancel();
+    const parts=(text.replace(/```[\s\S]*?```/g," code ").match(/[^.!?\n]+[.!?]*/g)||[text]).filter(p=>p.trim());
+    const vs=speechSynthesis.getVoices(),v=vs.find(x=>/^en/i.test(x.lang)&&/Google|Natural|Samantha|Daniel/i.test(x.name))||vs.find(x=>/^en/i.test(x.lang));
+    const ka=setInterval(()=>{if(speechSynthesis.speaking){speechSynthesis.pause();speechSynthesis.resume()}},10000);   // Chrome stops long speech without this
+    const guard=setTimeout(()=>{setSpeaking(false);clearInterval(ka)},Math.min(90000,text.length*90+4000));        // never stay stuck "speaking"
+    parts.forEach((p,i)=>{const u=new SpeechSynthesisUtterance(p.trim());if(v)u.voice=v;
+      if(i===0)u.onstart=()=>setSpeaking(true);
+      if(i===parts.length-1)u.onend=u.onerror=()=>{setSpeaking(false);clearInterval(ka);clearTimeout(guard)};
+      speechSynthesis.speak(u)});
+  }
+  async function startMedia(){
+    try{const s=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:true});
+      stream.current=s;vid.current.srcObject=s;setCamOn(true);setMicOn(true);
+      const ac=new AudioContext(),an=ac.createAnalyser();an.fftSize=256;ac.createMediaStreamSource(s).connect(an);const b=new Uint8Array(an.frequencyBinCount);
+      (function tick(){if(!stream.current)return;an.getByteFrequencyData(b);setLvl(Math.min(100,b.reduce((x,y)=>x+y,0)/b.length*2.2));requestAnimationFrame(tick)})();
+    }catch(e){setMsgs(m=>[...m,{who:"note",text:"Camera or microphone unavailable ("+e.name+"). You can still type."}])}
+  }
+  function toggleTrack(kind){const s=stream.current;if(!s)return;const t=(kind==="video"?s.getVideoTracks():s.getAudioTracks())[0];if(!t)return;t.enabled=!t.enabled;kind==="video"?setCamOn(t.enabled):setMicOn(t.enabled)}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  function startListen(){
+    if(!SR){push("note","Voice input needs Chrome or Edge. You can type instead.");return}
+    if(busy)return; speechSynthesis.cancel(); setSpeaking(false); fin.current=""; setInput(""); setTab("text");
+    const r=new SR();r.lang="en-US";r.continuous=true;r.interimResults=true;rec.current=r;
+    r.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;e.results[i].isFinal?fin.current+=x+" ":t+=x}
+      setInput((fin.current+t).trim());clearTimeout(sil.current);sil.current=setTimeout(()=>{try{r.stop()}catch(e){}},2500)};
+    r.onend=()=>{listRef.current=false;setListening(false);if(autoRef.current&&fin.current.trim())sendRef.current(fin.current.trim())};
+    r.onerror=e=>{if(!["no-speech","aborted"].includes(e.error))push("note","Voice error: "+e.error)};
+    r.start();listRef.current=true;setListening(true);
+  }
+  const autoRef=useRef(true);autoRef.current=auto;
+  function stopListen(){clearTimeout(sil.current);if(rec.current&&listRef.current){try{rec.current.stop()}catch(e){}}}
+  async function send(override){
+    let t=(typeof override==="string"?override:input).trim();const c=code.trim();
+    if(tab==="code"&&c)t=(t?t+"\n\n":"")+"```python\n"+c+"\n```";
+    if(!t||busy)return; stopListen();setBusy(true);setInput("");setCode("");push("me",t);
+    for(let a=0;a<3;a++){   // the server undoes a failed turn, so retrying is safe
+      try{const r=await api("/interview/answer",{session_id:sid.current,answer:t});setProg({asked:r.asked,max:r.max_q,level:r.level});if(r.done)setDone(true);push("ai",r.message,r.assessed);break}
+      catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){push("note","The AI is busy, retrying…");await new Promise(r=>setTimeout(r,4000*(a+1)))}
+        else{push("note","Error: "+e.message+" - press Send again.");setInput(t);break}}
+    }
+    setBusy(false);
+  }
+  sendRef.current=send;
+  async function finish(){
+    if(!sid.current){push("note","The interview hasn't started yet.");return}
+    stopListen();speechSynthesis.cancel();setSpeaking(false);setBusy(true);setFinishing(true);
+    push("note","Preparing your feedback… this can take up to a minute.");
+    for(let a=0;a<3;a++){
+      try{const r=await api("/interview/finish/"+sid.current,{},120000);cleanup();onFinish(r);return}
+      catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){await new Promise(r=>setTimeout(r,4000*(a+1)))}
+        else{push("note","Could not create feedback: "+e.message+". Press Finish again.");break}}
+    }
+    setBusy(false);setFinishing(false);
+  }
+  function cleanup(){speechSynthesis.cancel();if(stream.current){stream.current.getTracks().forEach(t=>t.stop());stream.current=null}}
+  useEffect(()=>{
+    (async()=>{
+      if(cfg.cam)await startMedia();
+      try{const r=await api("/interview/start",{role:"Python Developer",level:cfg.level,topics:cfg.topics,num_questions:cfg.num,profile:cfg.profile});
+        sid.current=r.session_id;setProg({asked:r.asked,max:r.max_q,level:r.level});push("ai",r.message)}
+      catch(e){push("note","Could not start: "+e.message)}
+    })();
+    const t=setInterval(()=>setSecs(s=>s+1),1000);return()=>{clearInterval(t);cleanup()};
+  },[]);
+
+  const status=speaking?"speaking…":listening?"listening…":busy?"thinking…":"your turn";
+  return(<div>
+    <div className="bar">
+      <span className="chip">Question {Math.min(prog.asked,prog.max)} of {prog.max}</span>
+      <div className="prog"><i style={{width:Math.min(100,prog.asked/prog.max*100)+"%"}}/></div>
+      <span className="chip">{LV[prog.level]} (adapts)</span><span className="chip">{fmt(secs)}</span>
+    </div>
+    <div className="room">
+      <div>
+        <div className="tiles">
+          <div className={"tile"+(speaking?" live":"")}><Avatar speaking={speaking}/><span className="tag">Alex · {status}</span></div>
+          <div className={"tile"+(listening?" live":"")}><video ref={vid} autoPlay muted playsInline/>
+            {!camOn&&<div className="novid">{cfg.cam?"Camera off":"Camera not used"}</div>}
+            <span className="tag">You</span><span className="meter"><i style={{width:lvl+"%"}}/></span></div>
+        </div>
+        <div className="ctrl">
+          <button className={"ghost"+(camOn?" on":"")} onClick={()=>toggleTrack("video")}>Camera</button>
+          <button className={"ghost"+(micOn?" on":"")} onClick={()=>toggleTrack("audio")}>Mic</button>
+          <button className={"ghost"+(voice?" on":"")} onClick={()=>{setVoice(v=>!v);speechSynthesis.cancel();setSpeaking(false)}}>AI voice</button>
+        </div>
+      </div>
+      <div className="chat">
+        <div className="msgs" aria-live="polite">{msgs.map((m,i)=><div key={i} className={"m "+(m.who==="me"?"me":m.who==="note"?"note":"")}>{m.text}{m.tag&&<div className="sub" style={{fontSize:".78rem",marginTop:6}}>Assessment of your last answer: {m.tag.verdict} ({m.tag.score}/10)</div>}</div>)}<div ref={end}/></div>
+        {done&&<div className="big">That was the last question. Click “Finish and get feedback” when you're ready.</div>}
+        <div className="compose">
+          <div className="chips" style={{margin:"0 0 6px"}}>
+            <span className={"chip btn"+(tab==="text"?" on":"")} onClick={()=>setTab("text")}>Answer</span>
+            <span className={"chip btn"+(tab==="code"?" on":"")} onClick={()=>setTab("code")}>Code editor</span></div>
+          {tab==="code"&&<textarea className="code" value={code} onChange={e=>setCode(e.target.value)} placeholder="Write your Python here, then press Send…" spellCheck="false"/>}
+          <textarea rows="3" value={input} onChange={e=>setInput(e.target.value)} style={{marginTop:tab==="code"?6:0}}
+            onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={tab==="code"?"Optional: explain your code…":"Type your answer, or press Speak…"}/>
+          <div className="row">
+            <button className={"ghost"+(listening?" on":"")} onClick={()=>listening?stopListen():startListen()}>{listening?"Listening… (stop)":"Speak"}</button>
+            <button onClick={()=>send()} disabled={busy}>Send</button>
+            <button className="ghost" onClick={finish} disabled={busy}>{finishing?"Preparing feedback…":"Finish and get feedback"}</button>
+            <span className="opt" style={{margin:0}}><input type="checkbox" id="au" checked={auto} onChange={e=>setAuto(e.target.checked)}/><label htmlFor="au">Auto-send when I stop talking</label></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>);
+}
+
+function Report({r,onNew}){
+  const S=x=>typeof x==="string"?x:x&&typeof x==="object"?Object.values(x).join(" - "):String(x==null?"":x);
+  const A=a=>Array.isArray(a)?a:a?[a]:[];
+  const skills=r&&r.skills&&typeof r.skills==="object"&&!Array.isArray(r.skills)?Object.entries(r.skills):[];
+  const dl=()=>{const t=`Interview report\nScore: ${S(r.overall_score)}/10\n\n${S(r.summary)}\n\nStrengths:\n- ${A(r.strengths).map(S).join("\n- ")}\n\nGaps:\n- ${A(r.gaps).map(S).join("\n- ")}\n\nStudy plan:\n- ${A(r.study_plan).map(S).join("\n- ")}\n`;
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));a.download="interview-report.txt";a.click()};
+  const L=a=><ul>{A(a).map((x,i)=><li key={i}>{S(x)}</li>)}</ul>;
+  return(<div className="report"><h2 style={{marginTop:0}}>Score: {S(r.overall_score)}/10</h2><p>{S(r.summary)}</p>
+    {skills.length>0&&<><h3>Skills</h3>{skills.map(([k,v])=>{const n=Math.max(0,Math.min(10,Number(v)||0));return <div className="skill" key={k}><span>{k}</span><span className="b"><i style={{width:n*10+"%"}}/></span><span>{n}</span></div>})}</>}
+    <h3>Strengths</h3>{L(r.strengths)}<h3>Gaps</h3>{L(r.gaps)}<h3>Study plan</h3>{L(r.study_plan)}
+    <div className="row"><button onClick={onNew}>New interview</button><button className="ghost" onClick={dl}>Download report</button></div></div>);
+}
+
+function App(){
+  const [user,setUser]=useState(null),[ready,setReady]=useState(false),[screen,setScreen]=useState("setup"),[cfg,setCfg]=useState(null),[rep,setRep]=useState(null);
+  useEffect(()=>{
+    sb.auth.getSession().then(({data})=>{if(data.session){TOKEN=data.session.access_token;setUser(data.session.user)}setReady(true)});
+    const {data}=sb.auth.onAuthStateChange((_,s)=>{if(s){TOKEN=s.access_token;setUser(s.user)}});return()=>data.subscription.unsubscribe();
+  },[]);
+  return(<>
+    <header><div><h1>Python Developer Interview</h1><p className="sub">{user?"Signed in as "+user.email:"AI mock interview with voice, video and live feedback"}</p></div>
+      {user&&<button className="ghost" onClick={async()=>{await sb.auth.signOut();location.reload()}}>Sign out</button>}</header>
+    {!ready?null:!user?<Login/>:screen==="setup"?<Setup onStart={c=>{setCfg(c);setScreen("room")}} onReport={r=>{setRep(r);setScreen("report")}}/>
+      :screen==="room"?<Room cfg={cfg} onFinish={r=>{setRep(r);setScreen("report")}}/>:<Report r={rep} onNew={()=>setScreen("setup")}/>}
+  </>);
+}
+class Boundary extends React.Component{
+  constructor(p){super(p);this.state={err:null}}
+  static getDerivedStateFromError(e){return{err:e}}
+  render(){return this.state.err?<div className="panel"><h2 style={{marginTop:0}}>Something went wrong</h2><p className="sub">{String(this.state.err.message||this.state.err)}</p><button onClick={()=>location.reload()}>Reload</button></div>:this.props.children}
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Boundary><App/></Boundary>);
+</script>
+</body></html>
