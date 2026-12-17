@@ -10,9 +10,9 @@ const sb = supabase.createClient(
     SUPABASE_ANON_KEY
 );
 
-const API = location.port === "8000"
-    ? ""
-    : "http://localhost:8000";
+const API = location.hostname === "localhost"
+    ? "http://localhost:8000"
+    : "https://ai-interviewer-ab7r.onrender.com";
 
 const LV = {
     1: "Beginner",
