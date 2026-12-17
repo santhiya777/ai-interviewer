@@ -17,20 +17,18 @@ load_dotenv()
 
 # Create FastAPI application FIRST
 app = FastAPI()
-
-# Configure CORS ONCE
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5500",
         "http://127.0.0.1:5500",
-        "https://ai-interviewer-7xm2lu3nb-santhiyas-projects-fffd02d1.vercel.app",
+        "http://localhost:8000",
+        "https://ai-interviewer-rho-three.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 # Initialize AI and database clients
 g = genai.Client(
     api_key=os.environ["GEMINI_API_KEY"],
