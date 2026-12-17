@@ -1,3 +1,4 @@
+
 import os, json, time
 from pathlib import Path
 from dotenv import load_dotenv
@@ -11,18 +12,44 @@ from concurrent.futures import ThreadPoolExecutor
 from google.genai import errors as genai_errors
 from supabase import create_client
 
+# Load environment variables
 load_dotenv()
-g = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=30000))  # 30s cap per AI call
-db = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"])
-FAST = os.getenv("FAST_MODEL", "gemini-3.5-flash-lite")   # analysis + chat
-SMART = os.getenv("SMART_MODEL", "gemini-3.7-flash")      # grading + final report (free tier)
-FALLBACK = os.getenv("FALLBACK_MODEL", "gemini-3.5-flash-lite")   # used when the main model is busy, rate-limited or unavailable
-GRADE_MODEL = os.getenv("GRADE_MODEL", FAST)       # set a stronger model in .env for even better grading
+
+# Create FastAPI application FIRST
+app = FastAPI()
+
+# Configure CORS ONCE
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+        "https://ai-interviewer-7xm2lu3nb-santhiyas-projects-fffd02d1.vercel.app",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Initialize AI and database clients
+g = genai.Client(
+    api_key=os.environ["GEMINI_API_KEY"],
+    http_options=types.HttpOptions(timeout=30000)
+)
+
+db = create_client(
+    os.environ["SUPABASE_URL"],
+    os.environ["SUPABASE_SERVICE_KEY"]
+)
+
+FAST = os.getenv("FAST_MODEL", "gemini-3.5-flash-lite")
+SMART = os.getenv("SMART_MODEL", "gemini-3.7-flash")
+FALLBACK = os.getenv("FALLBACK_MODEL", "gemini-3.5-flash-lite")
+GRADE_MODEL = os.getenv("GRADE_MODEL", FAST)
+
 MAX_FOLLOWUPS = 2
 LV = {1: "Beginner", 2: "Intermediate", 3: "Advanced"}
 
-app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 PERSONA = """You are Alex, a warm, experienced senior Python engineer interviewing a candidate.
 Speak like a real person in a live conversation: natural, encouraging, contractions, varied sentences.
@@ -217,7 +244,7 @@ Return ONLY valid JSON with these keys:
   ],
   "covered": ["Concepts correctly explained"],
   "missing": ["Important concepts not explained"],
-  "wrong": ["Incorrect claims and their corrections"],
+  "wrong": ["Incorrect sclaims and their corrections"],
   "score": 0,
   "action": "follow_up|next"
 }}

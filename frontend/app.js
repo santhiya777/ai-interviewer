@@ -1,6 +1,11 @@
 
 const { useState, useEffect, useRef } = React;
+function fmt(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
 
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 // ==========================================
 // 1. SUPABASE AND API CONFIGURATION
 // ==========================================
@@ -47,34 +52,40 @@ let TOKEN = null;
 // 2. API HELPER
 // ==========================================
 
+
 async function api(path, body, ms = 60000) {
     const ctl = new AbortController();
     const tm = setTimeout(() => ctl.abort(), ms);
 
     try {
+        const headers = {
+            "Content-Type": "application/json"
+        };
+
+        // Send authorization only when a token exists
+        if (TOKEN) {
+            headers.Authorization = "Bearer " + TOKEN;
+        }
+
         const r = await fetch(API + path, {
             method: body === undefined ? "GET" : "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: "Bearer " + TOKEN
-            },
+            headers,
             body: body === undefined
                 ? undefined
                 : JSON.stringify(body),
             signal: ctl.signal
         });
 
+        const data = await r.json().catch(() => ({}));
+
         if (!r.ok) {
-            let d;
-
-            try {
-                d = (await r.json()).detail;
-            } catch (e) {}
-
-            throw new Error(d || r.statusText);
+            console.error("API error:", r.status, data);
+            throw new Error(
+                data.detail || `Request failed: ${r.status}`
+            );
         }
 
-        return await r.json();
+        return data;
 
     } catch (e) {
         if (e.name === "AbortError") {
@@ -87,12 +98,6 @@ async function api(path, body, ms = 60000) {
         clearTimeout(tm);
     }
 }
-
-const fmt = s =>
-    String(Math.floor(s / 60)).padStart(2, "0") +
-    ":" +
-    String(s % 60).padStart(2, "0");
-
 
 // ==========================================
 // 3. AVATAR COMPONENT
