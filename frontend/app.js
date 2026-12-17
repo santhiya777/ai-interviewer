@@ -441,7 +441,7 @@ function Setup({ onStart, onReport }) {
                             onStart({ level, topics, num, profile, cam, voice })
                         }
                     >
-                        Start interview ΓåÆ
+                        Start interview ->
                     </button>
 
                 </section>
@@ -461,7 +461,7 @@ function Setup({ onStart, onReport }) {
                             >
                                 <span>
                                     {new Date(p.created_at).toLocaleString()}
-                                    {" ┬╖ "}
+                                    {" | "}
                                     {LV[p.difficulty]}
                                 </span>
 
@@ -530,7 +530,7 @@ function Room({cfg,onFinish}){
       if(!t||busy)return; stopListen();setBusy(true);setInput("");setCode("");push("me",t);
       for(let a=0;a<3;a++){   // the server undoes a failed turn, so retrying is safe
         try{const r=await api("/interview/answer",{session_id:sid.current,answer:t});setProg({asked:r.asked,max:r.max_q,level:r.level});if(r.done)setDone(true);push("ai",r.message,r.assessed);break}
-        catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){push("note","The AI is busy, retryingΓÇª");await new Promise(r=>setTimeout(r,4000*(a+1)))}
+        catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){push("note","The AI is busy, retrying...");await new Promise(r=>setTimeout(r,4000*(a+1)))}
           else{push("note","Error: "+e.message+" - press Send again.");setInput(t);break}}
       }
       setBusy(false);
@@ -539,7 +539,7 @@ function Room({cfg,onFinish}){
     async function finish(){
       if(!sid.current){push("note","The interview hasn't started yet.");return}
       stopListen();speechSynthesis.cancel();setSpeaking(false);setBusy(true);setFinishing(true);
-      push("note","Preparing your feedbackΓÇª this can take up to a minute.");
+      push("note","Preparing your feedback... this can take up to a minute.");
       for(let a=0;a<3;a++){
         try{const r=await api("/interview/finish/"+sid.current,{},120000);cleanup();onFinish(r);return}
         catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){await new Promise(r=>setTimeout(r,4000*(a+1)))}
@@ -558,7 +558,7 @@ function Room({cfg,onFinish}){
       const t=setInterval(()=>setSecs(s=>s+1),1000);return()=>{clearInterval(t);cleanup()};
     },[]);
   
-    const status=speaking?"speakingΓÇª":listening?"listeningΓÇª":busy?"thinkingΓÇª":"your turn";
+    const status=speaking?"speaking...":listening?"listening...":busy?"thinking...":"your turn";
     return(<div>
       <div className="bar">
         <span className="chip">Question {Math.min(prog.asked,prog.max)} of {prog.max}</span>
@@ -568,7 +568,7 @@ function Room({cfg,onFinish}){
       <div className="room">
         <div>
           <div className="tiles">
-            <div className={"tile"+(speaking?" live":"")}><Avatar speaking={speaking}/><span className="tag">Alex ┬╖ {status}</span></div>
+            <div className={"tile"+(speaking?" live":"")}><Avatar speaking={speaking}/><span className="tag">Alex | {status}</span></div>
             <div className={"tile"+(listening?" live":"")}><video ref={vid} autoPlay muted playsInline/>
               {!camOn&&<div className="novid">{cfg.cam?"Camera off":"Camera not used"}</div>}
               <span className="tag">You</span><span className="meter"><i style={{width:lvl+"%"}}/></span></div>
@@ -581,18 +581,18 @@ function Room({cfg,onFinish}){
         </div>
         <div className="chat">
           <div className="msgs" aria-live="polite">{msgs.map((m,i)=><div key={i} className={"m "+(m.who==="me"?"me":m.who==="note"?"note":"")}>{m.text}{m.tag&&<div className="sub" style={{fontSize:".78rem",marginTop:6}}>Assessment of your last answer: {m.tag.verdict} ({m.tag.score}/10)</div>}</div>)}<div ref={end}/></div>
-          {done&&<div className="big">That was the last question. Click ΓÇ£Finish and get feedbackΓÇ¥ when you're ready.</div>}
+          {done&&<div className="big">That was the last question. Click "Finish and get feedback" when you're ready.</div>}
           <div className="compose">
             <div className="chips" style={{margin:"0 0 6px"}}>
               <span className={"chip btn"+(tab==="text"?" on":"")} onClick={()=>setTab("text")}>Answer</span>
               <span className={"chip btn"+(tab==="code"?" on":"")} onClick={()=>setTab("code")}>Code editor</span></div>
-            {tab==="code"&&<textarea className="code" value={code} onChange={e=>setCode(e.target.value)} placeholder="Write your Python here, then press SendΓÇª" spellCheck="false"/>}
+            {tab==="code"&&<textarea className="code" value={code} onChange={e=>setCode(e.target.value)} placeholder="Write your Python here, then press Send..." spellCheck="false"/>}
             <textarea rows="3" value={input} onChange={e=>setInput(e.target.value)} style={{marginTop:tab==="code"?6:0}}
-              onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={tab==="code"?"Optional: explain your codeΓÇª":"Type your answer, or press SpeakΓÇª"}/>
+              onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={tab==="code"?"Optional: explain your code...":"Type your answer, or press Speak..."}/>
             <div className="row">
-              <button className={"ghost"+(listening?" on":"")} onClick={()=>listening?stopListen():startListen()}>{listening?"ListeningΓÇª (stop)":"Speak"}</button>
+              <button className={"ghost"+(listening?" on":"")} onClick={()=>listening?stopListen():startListen()}>{listening?"Listening... (stop)":"Speak"}</button>
               <button onClick={()=>send()} disabled={busy}>Send</button>
-              <button className="ghost" onClick={finish} disabled={busy}>{finishing?"Preparing feedbackΓÇª":"Finish and get feedback"}</button>
+              <button className="ghost" onClick={finish} disabled={busy}>{finishing?"Preparing feedback...":"Finish and get feedback"}</button>
               <span className="opt" style={{margin:0}}><input type="checkbox" id="au" checked={auto} onChange={e=>setAuto(e.target.checked)}/><label htmlFor="au">Auto-send when I stop talking</label></span>
             </div>
           </div>
@@ -842,3 +842,4 @@ ReactDOM.createRoot(
         <App />
     </Boundary>
 );
+
