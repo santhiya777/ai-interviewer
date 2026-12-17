@@ -477,15 +477,124 @@ function Setup({ onStart, onReport }) {
 }
 
 
-// ==========================================
-// 6. INTERVIEW ROOM
-// ==========================================
-
-// IMPORTANT:
-// Paste your COMPLETE original Room() function here.
-// Keep all its state, refs, speech recognition,
-// camera, microphone, API calls, send(), finish(),
-// cleanup(), and JSX exactly as you shared them.
+function Room({cfg,onFinish}){
+    const [msgs,setMsgs]=useState([]),[input,setInput]=useState(""),[code,setCode]=useState(""),[tab,setTab]=useState("text");
+    const [busy,setBusy]=useState(false),[speaking,setSpeaking]=useState(false),[listening,setListening]=useState(false);
+    const [finishing,setFinishing]=useState(false),[prog,setProg]=useState({asked:0,max:cfg.num,level:cfg.level}),[secs,setSecs]=useState(0),[done,setDone]=useState(false);
+    const [voice,setVoice]=useState(cfg.voice),[camOn,setCamOn]=useState(false),[micOn,setMicOn]=useState(false),[auto,setAuto]=useState(true),[lvl,setLvl]=useState(0);
+    const sid=useRef(null),stream=useRef(null),vid=useRef(null),rec=useRef(null),fin=useRef(""),sil=useRef(null),end=useRef(null),sendRef=useRef(),voiceRef=useRef(cfg.voice),listRef=useRef(false);
+    voiceRef.current=voice;
+    const push=(who,text,tag)=>{setMsgs(m=>[...m,{who,text,tag}]);if(who==="ai")speak(text)};
+    useEffect(()=>{end.current&&end.current.scrollIntoView({block:"end"})},[msgs]);
+  
+    function speak(text){
+      if(!voiceRef.current||!window.speechSynthesis)return; stopListen(); speechSynthesis.cancel();
+      const parts=(text.replace(/```[\s\S]*?```/g," code ").match(/[^.!?\n]+[.!?]*/g)||[text]).filter(p=>p.trim());
+      const vs=speechSynthesis.getVoices(),v=vs.find(x=>/^en/i.test(x.lang)&&/Google|Natural|Samantha|Daniel/i.test(x.name))||vs.find(x=>/^en/i.test(x.lang));
+      const ka=setInterval(()=>{if(speechSynthesis.speaking){speechSynthesis.pause();speechSynthesis.resume()}},10000);   // Chrome stops long speech without this
+      const guard=setTimeout(()=>{setSpeaking(false);clearInterval(ka)},Math.min(90000,text.length*90+4000));        // never stay stuck "speaking"
+      parts.forEach((p,i)=>{const u=new SpeechSynthesisUtterance(p.trim());if(v)u.voice=v;
+        if(i===0)u.onstart=()=>setSpeaking(true);
+        if(i===parts.length-1)u.onend=u.onerror=()=>{setSpeaking(false);clearInterval(ka);clearTimeout(guard)};
+        speechSynthesis.speak(u)});
+    }
+    async function startMedia(){
+      try{const s=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:true});
+        stream.current=s;vid.current.srcObject=s;setCamOn(true);setMicOn(true);
+        const ac=new AudioContext(),an=ac.createAnalyser();an.fftSize=256;ac.createMediaStreamSource(s).connect(an);const b=new Uint8Array(an.frequencyBinCount);
+        (function tick(){if(!stream.current)return;an.getByteFrequencyData(b);setLvl(Math.min(100,b.reduce((x,y)=>x+y,0)/b.length*2.2));requestAnimationFrame(tick)})();
+      }catch(e){setMsgs(m=>[...m,{who:"note",text:"Camera or microphone unavailable ("+e.name+"). You can still type."}])}
+    }
+    function toggleTrack(kind){const s=stream.current;if(!s)return;const t=(kind==="video"?s.getVideoTracks():s.getAudioTracks())[0];if(!t)return;t.enabled=!t.enabled;kind==="video"?setCamOn(t.enabled):setMicOn(t.enabled)}
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    function startListen(){
+      if(!SR){push("note","Voice input needs Chrome or Edge. You can type instead.");return}
+      if(busy)return; speechSynthesis.cancel(); setSpeaking(false); fin.current=""; setInput(""); setTab("text");
+      const r=new SR();r.lang="en-US";r.continuous=true;r.interimResults=true;rec.current=r;
+      r.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;e.results[i].isFinal?fin.current+=x+" ":t+=x}
+        setInput((fin.current+t).trim());clearTimeout(sil.current);sil.current=setTimeout(()=>{try{r.stop()}catch(e){}},2500)};
+      r.onend=()=>{listRef.current=false;setListening(false);if(autoRef.current&&fin.current.trim())sendRef.current(fin.current.trim())};
+      r.onerror=e=>{if(!["no-speech","aborted"].includes(e.error))push("note","Voice error: "+e.error)};
+      r.start();listRef.current=true;setListening(true);
+    }
+    const autoRef=useRef(true);autoRef.current=auto;
+    function stopListen(){clearTimeout(sil.current);if(rec.current&&listRef.current){try{rec.current.stop()}catch(e){}}}
+    async function send(override){
+      let t=(typeof override==="string"?override:input).trim();const c=code.trim();
+      if(tab==="code"&&c)t=(t?t+"\n\n":"")+"```python\n"+c+"\n```";
+      if(!t||busy)return; stopListen();setBusy(true);setInput("");setCode("");push("me",t);
+      for(let a=0;a<3;a++){   // the server undoes a failed turn, so retrying is safe
+        try{const r=await api("/interview/answer",{session_id:sid.current,answer:t});setProg({asked:r.asked,max:r.max_q,level:r.level});if(r.done)setDone(true);push("ai",r.message,r.assessed);break}
+        catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){push("note","The AI is busy, retrying…");await new Promise(r=>setTimeout(r,4000*(a+1)))}
+          else{push("note","Error: "+e.message+" - press Send again.");setInput(t);break}}
+      }
+      setBusy(false);
+    }
+    sendRef.current=send;
+    async function finish(){
+      if(!sid.current){push("note","The interview hasn't started yet.");return}
+      stopListen();speechSynthesis.cancel();setSpeaking(false);setBusy(true);setFinishing(true);
+      push("note","Preparing your feedback… this can take up to a minute.");
+      for(let a=0;a<3;a++){
+        try{const r=await api("/interview/finish/"+sid.current,{},120000);cleanup();onFinish(r);return}
+        catch(e){if(/busy|too long|Failed to fetch/i.test(e.message)&&a<2){await new Promise(r=>setTimeout(r,4000*(a+1)))}
+          else{push("note","Could not create feedback: "+e.message+". Press Finish again.");break}}
+      }
+      setBusy(false);setFinishing(false);
+    }
+    function cleanup(){speechSynthesis.cancel();if(stream.current){stream.current.getTracks().forEach(t=>t.stop());stream.current=null}}
+    useEffect(()=>{
+      (async()=>{
+        if(cfg.cam)await startMedia();
+        try{const r=await api("/interview/start",{role:"Python Developer",level:cfg.level,topics:cfg.topics,num_questions:cfg.num,profile:cfg.profile});
+          sid.current=r.session_id;setProg({asked:r.asked,max:r.max_q,level:r.level});push("ai",r.message)}
+        catch(e){push("note","Could not start: "+e.message)}
+      })();
+      const t=setInterval(()=>setSecs(s=>s+1),1000);return()=>{clearInterval(t);cleanup()};
+    },[]);
+  
+    const status=speaking?"speaking…":listening?"listening…":busy?"thinking…":"your turn";
+    return(<div>
+      <div className="bar">
+        <span className="chip">Question {Math.min(prog.asked,prog.max)} of {prog.max}</span>
+        <div className="prog"><i style={{width:Math.min(100,prog.asked/prog.max*100)+"%"}}/></div>
+        <span className="chip">{LV[prog.level]} (adapts)</span><span className="chip">{fmt(secs)}</span>
+      </div>
+      <div className="room">
+        <div>
+          <div className="tiles">
+            <div className={"tile"+(speaking?" live":"")}><Avatar speaking={speaking}/><span className="tag">Alex · {status}</span></div>
+            <div className={"tile"+(listening?" live":"")}><video ref={vid} autoPlay muted playsInline/>
+              {!camOn&&<div className="novid">{cfg.cam?"Camera off":"Camera not used"}</div>}
+              <span className="tag">You</span><span className="meter"><i style={{width:lvl+"%"}}/></span></div>
+          </div>
+          <div className="ctrl">
+            <button className={"ghost"+(camOn?" on":"")} onClick={()=>toggleTrack("video")}>Camera</button>
+            <button className={"ghost"+(micOn?" on":"")} onClick={()=>toggleTrack("audio")}>Mic</button>
+            <button className={"ghost"+(voice?" on":"")} onClick={()=>{setVoice(v=>!v);speechSynthesis.cancel();setSpeaking(false)}}>AI voice</button>
+          </div>
+        </div>
+        <div className="chat">
+          <div className="msgs" aria-live="polite">{msgs.map((m,i)=><div key={i} className={"m "+(m.who==="me"?"me":m.who==="note"?"note":"")}>{m.text}{m.tag&&<div className="sub" style={{fontSize:".78rem",marginTop:6}}>Assessment of your last answer: {m.tag.verdict} ({m.tag.score}/10)</div>}</div>)}<div ref={end}/></div>
+          {done&&<div className="big">That was the last question. Click “Finish and get feedback” when you're ready.</div>}
+          <div className="compose">
+            <div className="chips" style={{margin:"0 0 6px"}}>
+              <span className={"chip btn"+(tab==="text"?" on":"")} onClick={()=>setTab("text")}>Answer</span>
+              <span className={"chip btn"+(tab==="code"?" on":"")} onClick={()=>setTab("code")}>Code editor</span></div>
+            {tab==="code"&&<textarea className="code" value={code} onChange={e=>setCode(e.target.value)} placeholder="Write your Python here, then press Send…" spellCheck="false"/>}
+            <textarea rows="3" value={input} onChange={e=>setInput(e.target.value)} style={{marginTop:tab==="code"?6:0}}
+              onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={tab==="code"?"Optional: explain your code…":"Type your answer, or press Speak…"}/>
+            <div className="row">
+              <button className={"ghost"+(listening?" on":"")} onClick={()=>listening?stopListen():startListen()}>{listening?"Listening… (stop)":"Speak"}</button>
+              <button onClick={()=>send()} disabled={busy}>Send</button>
+              <button className="ghost" onClick={finish} disabled={busy}>{finishing?"Preparing feedback…":"Finish and get feedback"}</button>
+              <span className="opt" style={{margin:0}}><input type="checkbox" id="au" checked={auto} onChange={e=>setAuto(e.target.checked)}/><label htmlFor="au">Auto-send when I stop talking</label></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>);
+  }
 
 
 // ==========================================
