@@ -601,6 +601,57 @@ function Room({cfg,onFinish}){
 // 7. INTERVIEW REPORT
 // ==========================================
 
+function Report({r,onNew}){
+    const S=x=>typeof x==="string"?x:x&&typeof x==="object"?Object.values(x).join(" - "):String(x==null?"":x);
+    const A=a=>Array.isArray(a)?a:a?[a]:[];
+    const skills=r&&r.skills&&typeof r.skills==="object"&&!Array.isArray(r.skills)?Object.entries(r.skills):[];
+    const dl=()=>{
+      const t=`Interview report
+  Score: ${S(r.overall_score)}/10
+  
+  ${S(r.summary)}
+  
+  Strengths:
+  - ${A(r.strengths).map(S).join("\n- ")}
+  
+  Gaps:
+  - ${A(r.gaps).map(S).join("\n- ")}
+  
+  Study plan:
+  - ${A(r.study_plan).map(S).join("\n- ")}
+  `;
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));
+      a.download="interview-report.txt";
+      a.click();
+    };
+    const L=a=><ul>{A(a).map((x,i)=><li key={i}>{S(x)}</li>)}</ul>;
+    return(
+      <div className="report">
+        <h2 style={{marginTop:0}}>Score: {S(r.overall_score)}/10</h2>
+        <p>{S(r.summary)}</p>
+        {skills.length>0&&<>
+          <h3>Skills</h3>
+          {skills.map(([k,v])=>{
+            const n=Math.max(0,Math.min(10,Number(v)||0));
+            return <div className="skill" key={k}>
+              <span>{k}</span>
+              <span className="b"><i style={{width:n*10+"%"}}/></span>
+              <span>{n}</span>
+            </div>;
+          })}
+        </>}
+        <h3>Strengths</h3>{L(r.strengths)}
+        <h3>Gaps</h3>{L(r.gaps)}
+        <h3>Study plan</h3>{L(r.study_plan)}
+        <div className="row">
+          <button onClick={onNew}>New interview</button>
+          <button className="ghost" onClick={dl}>Download report</button>
+        </div>
+      </div>
+    );
+  }
+  
 // IMPORTANT:
 // Paste your COMPLETE original Report() function here.
 // Keep its score, skills, strengths, gaps,
